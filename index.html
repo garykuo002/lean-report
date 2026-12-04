@@ -167,7 +167,7 @@ function day(k=cur){return db.days[k]||(db.days[k]={costs:[],checks:{}})}
 let pending=0;
 function setStatus(){$('status').textContent=pending?'⏳ 存檔中…':'✔ 已同步'}
 // 資料服務網址（Google 試算表）
-const API='__API_URL__';
+const API='https://script.google.com/macros/s/AKfycbz5o5tGUqonuEfZVhnLgwtLUluuinKzWyhzaIIfUB3iIJqYbA-0sA6RwxPyJdEXFw/exec';
 function call(fn,...args){
   pending++;setStatus();
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,pin,args})})
