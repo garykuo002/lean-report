@@ -56,6 +56,7 @@ textarea{min-height:60px;font-family:inherit}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .chip{padding:9px 14px;border-radius:20px;border:2px solid #1f4e8c;background:#fff;color:#1f4e8c;font-size:21px;cursor:pointer}
 .chip.on{background:#1f4e8c;color:#fff}
+.catTitle{font-size:20px;font-weight:bold;color:#555;margin:6px 0 6px;border-left:5px solid #1f4e8c;padding-left:8px}
 table{width:100%;border-collapse:collapse;font-size:18px}
 th,td{border:1px solid #ddd;padding:6px;text-align:right;white-space:nowrap}
 th{background:#eef3fb;text-align:center}
@@ -119,7 +120,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
   <div class="card"><h2>新增一筆支出</h2>
     <p class="hint" id="pastHint" style="display:none;color:#c0392b;font-weight:bold">🔒 這是過去的日期：新增或刪除支出需要輸入進階密碼</p>
     <p class="hint" style="margin-top:0">① 點選貨物 → ② 填金額 → ③ 存檔。同一天可以分好幾次填。</p>
-    <div class="chips" id="goodsChips"></div>
+    <div id="goodsChips"></div>
     <div class="row">
       <label>品項<input id="cItem" placeholder="點上面選，或直接打字"></label>
       <label>金額<input id="cAmt" inputmode="decimal"></label>
@@ -147,7 +148,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
   <div class="card"><h2>基本</h2>
     <label>目標日營業額<input id="sTarget" inputmode="decimal"></label>
   </div>
-  <div class="card"><h2>貨物清單（一行一個）</h2><textarea id="sGoods" rows="8"></textarea></div>
+  <div class="card"><h2>貨物清單（一行一個）</h2><p class="hint">寫一行【食材】這樣的分類標題，下面的貨物就會歸在那一類。</p><textarea id="sGoods" rows="8"></textarea></div>
   <div class="card"><h2>員工名單（一行一個）</h2><textarea id="sStaff" rows="6"></textarea></div>
   <div class="card"><h2>每日待辦事項（一行一個）</h2><textarea id="sChecks" rows="10"></textarea></div>
   <div class="card"><button class="btn green" id="sSave">💾 儲存設定</button></div>
@@ -185,6 +186,7 @@ function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 let cur=ymd(new Date());
+const CAT=/^【(.+)】$/;
 let db={settings:{target:30000,goods:[],staff:[],checks:[]},days:{}};
 let pin=lsGet(KEY+'_pin')||'';
 function day(k=cur){return db.days[k]||(db.days[k]={costs:[],checks:{}})}
@@ -295,7 +297,9 @@ let advAction=null;
 function withAdmin(fn){if(adminPin){fn();return}advAction=fn;$('advIn').value='';$('advBox').style.display='flex';setTimeout(()=>$('advIn').focus(),50)}
 function renderCost(){
   $('pastHint').style.display=isPast()?'block':'none';
-  $('goodsChips').innerHTML=db.settings.goods.map(g=>`<button class="chip ${g===selGood?'on':''}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
+  const groups=[];let grp={name:'',items:[]};groups.push(grp);
+  db.settings.goods.forEach(g=>{const m=g.match(CAT);if(m){grp={name:m[1],items:[]};groups.push(grp)}else grp.items.push(g)});
+  $('goodsChips').innerHTML=groups.filter(x=>x.items.length).map(x=>(x.name?`<div class="catTitle">${esc(x.name)}</div>`:'')+`<div class="chips">`+x.items.map(g=>`<button class="chip ${g===selGood?'on':''}" data-g="${esc(g)}">${esc(g)}</button>`).join('')+`</div>`).join('');
   const d=day();
   $('costRows').innerHTML=(d.costs||[]).map((c,i)=>`<tr><td>${esc(c.time)}</td><td class="l">${esc(c.item)}</td><td class="l">${esc(c.note)}</td><td>${fmt(num(c.amt))}</td><td>${c.id?`<button class="btn red small" data-del="${i}">刪除</button>`:'…'}</td></tr>`).join('')
     +`<tr class="total"><td colspan="3" class="l">支出總計</td><td>${fmt(costTotal(d))}</td><td></td></tr>`;
