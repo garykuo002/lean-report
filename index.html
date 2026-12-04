@@ -243,7 +243,9 @@ function renderStats(){
   $('stats').innerHTML=s.map(([a,b])=>`<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('');
 }
 // 打字後停 0.7 秒自動存到雲端（timers 宣告在上面「跟雲端溝通」）
-function saveF(date,f,v){clearTimeout(timers[date+f]);delete timers[date+f];const p=call('saveField',date,f,v).catch(()=>{});setStatus();return p}
+// 自動存檔完成、而且沒有其他還在存的，就跳綠色「已存檔」通知
+function savedToast(){if(!busy())toast('已存檔 ✔')}
+function saveF(date,f,v){clearTimeout(timers[date+f]);delete timers[date+f];const p=call('saveField',date,f,v).then(savedToast).catch(()=>{});setStatus();return p}
 document.addEventListener('input',e=>{
   const f=e.target.dataset.f;if(!f||e.target.tagName==='SELECT')return;
   const date=cur,v=e.target.value;day()[f]=v;renderStats();
@@ -254,7 +256,7 @@ document.addEventListener('change',e=>{
   if(e.target.tagName==='SELECT'&&e.target.dataset.f){const f=e.target.dataset.f;day()[f]=e.target.value;saveF(cur,f,e.target.value);return}
   const c=e.target.dataset.c;if(c===undefined)return;
   const d=day();d.checks=d.checks||{};d.checks[c]=e.target.checked;
-  call('saveField',cur,'checks',Object.keys(d.checks).filter(k=>d.checks[k])).catch(()=>{});
+  call('saveField',cur,'checks',Object.keys(d.checks).filter(k=>d.checks[k])).then(savedToast).catch(()=>{});
 });
 function flush(){const list=Object.keys(timers);
   // 立刻把還在等的欄位存掉（用畫面上現在的值）
