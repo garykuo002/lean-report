@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>樂恩便當日報表</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1f4e8c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="樂恩日報表">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;background:#f3f5f8;color:#222;font-size:21px}
+header{background:#1f4e8c;color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));position:sticky;top:0;z-index:5}
+header h1{margin:0 0 6px;font-size:26px}
+.datebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.datebar input{font-size:21px;padding:4px}
+.datebar button{font-size:21px;padding:4px 10px;border:0;border-radius:6px;background:#fff;color:#1f4e8c;cursor:pointer}
+#roc{font-weight:bold}
+nav{display:flex;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:var(--hh,90px);z-index:4}
+nav button{flex:1;padding:12px 4px;border:0;background:none;font-size:21px;cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{border-bottom-color:#1f4e8c;color:#1f4e8c;font-weight:bold}
+main{max-width:980px;margin:0 auto;padding:12px}
+section{display:none}section.on{display:block}
+.card{background:#fff;border-radius:10px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.card h2{margin:0 0 10px;font-size:22px;color:#1f4e8c}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+label{display:block;font-size:18px;color:#555}
+label input,label textarea,label select{display:block;width:100%;margin-top:3px;font-size:22px;padding:7px;border:1px solid #ccc;border-radius:6px}
+textarea{min-height:60px;font-family:inherit}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.stat{background:#eef3fb;border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-size:26px;color:#1f4e8c}
+.stat span{font-size:17px;color:#666}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
+.checks label{display:flex;align-items:center;gap:6px;font-size:21px;color:#222;padding:6px;background:#f7f7f7;border-radius:6px;cursor:pointer}
+.checks input{width:28px;height:28px;margin:0}
+.btn{font-size:21px;padding:9px 16px;border:0;border-radius:8px;background:#1f4e8c;color:#fff;cursor:pointer}
+.btn.green{background:#2e8b57}.btn.gray{background:#888}.btn.red{background:#c0392b}
+.btn.small{padding:4px 10px;font-size:18px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.chip{padding:9px 14px;border-radius:20px;border:2px solid #1f4e8c;background:#fff;color:#1f4e8c;font-size:21px;cursor:pointer}
+.chip.on{background:#1f4e8c;color:#fff}
+table{width:100%;border-collapse:collapse;font-size:18px}
+th,td{border:1px solid #ddd;padding:6px;text-align:right;white-space:nowrap}
+th{background:#eef3fb;text-align:center}
+td.l{text-align:left;white-space:normal}
+tr.total td{font-weight:bold;background:#fff8e1}
+.scroll{overflow-x:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>label{flex:1;min-width:120px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2e8b57;color:#fff;padding:10px 20px;border-radius:20px;display:none;z-index:10}
+.hint{font-size:17px;color:#888;margin:4px 0 0}
+.saveBar{position:sticky;bottom:0;background:#f3f5f8;padding:8px 0;text-align:center}
+#status{font-size:18px;margin-left:4px}
+#pinBox{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:20}
+</style>
+</head>
+<body>
+<header>
+  <h1>樂恩便當日報表</h1>
+  <div class="datebar">
+    <button id="prev">◀</button><input type="date" id="date"><button id="next">▶</button>
+    <button id="today">今天</button><button id="fsDown">字 小</button><button id="fsUp">字 大</button><button id="reload">🔄 更新</button><span id="status"></span><span id="roc"></span>
+  </div>
+</header>
+<nav>
+  <button data-tab="daily" class="on">今日填寫</button>
+  <button data-tab="cost">進貨／支出</button>
+  <button data-tab="report">月報表</button>
+  <button data-tab="settings">設定</button>
+</nav>
+<main>
+
+<!-- 今日填寫 -->
+<section id="daily" class="on">
+  <div class="card"><h2>今日重點（自動計算）</h2><div class="stats" id="stats"></div></div>
+  <div class="card"><h2>營收</h2><div class="grid" id="fRevenue"></div></div>
+  <div class="card"><h2>人員</h2>
+    <label>填表人<input data-f="filler" list="staffList"></label>
+    <p class="hint">早班 08:00～</p><div class="grid" id="fEarly"></div>
+    <p class="hint">晚班 ～20:00</p><div class="grid" id="fLate"></div>
+  </div>
+  <div class="card"><h2>剩餘食材與異常</h2><div class="grid">
+    <label>中餐剩餘食材(g)（扣掉盤子）<input data-f="lunchLeft" inputmode="decimal"></label>
+    <label>晚餐剩餘食材(g)（扣掉盤子）<input data-f="dinnerLeft" inputmode="decimal"></label>
+  </div>
+    <label style="margin-top:10px">食材異常報告（食安最重要）<textarea data-f="abnormal"></textarea></label>
+  </div>
+  <div class="card"><h2>現金</h2><div class="grid">
+    <label>存入銀行金額<input data-f="bank" inputmode="decimal"></label>
+    <label>零錢<input data-f="change" inputmode="decimal"></label>
+    <label>不明<input data-f="unknown"></label>
+  </div></div>
+  <div class="card"><h2>每日待辦事項</h2><div class="checks" id="fChecks"></div></div>
+  <div class="saveBar"><button class="btn green" id="saveDaily">💾 存檔</button></div>
+</section>
+
+<!-- 進貨／支出 -->
+<section id="cost">
+  <div class="card"><h2>新增一筆進貨／支出</h2>
+    <p class="hint" style="margin-top:0">① 點選貨物 → ② 填金額 → ③ 存檔。同一天可以分好幾次填。</p>
+    <div class="chips" id="goodsChips"></div>
+    <div class="row">
+      <label>品項<input id="cItem" placeholder="點上面選，或直接打字"></label>
+      <label>金額<input id="cAmt" inputmode="decimal"></label>
+      <label>數量／備註<input id="cNote" placeholder="例：5斤"></label>
+      <button class="btn green" id="cSave">💾 存檔</button>
+    </div>
+  </div>
+  <div class="card"><h2>這天的支出明細</h2>
+    <div class="scroll"><table><thead><tr><th>時間</th><th>品項</th><th>數量／備註</th><th>金額</th><th></th></tr></thead><tbody id="costRows"></tbody></table></div>
+  </div>
+</section>
+
+<!-- 月報表 -->
+<section id="report">
+  <div class="card"><div class="row">
+    <label>月份<input type="month" id="month"></label>
+    
+  </div></div>
+  <div class="card"><h2>每日總表</h2><div class="scroll"><table id="repTable"></table></div></div>
+  <div class="card"><h2>本月支出（依品項）</h2><div class="scroll"><table id="repGoods"></table></div></div>
+</section>
+
+<!-- 設定 -->
+<section id="settings">
+  <div class="card"><h2>基本</h2>
+    <label>目標日營業額<input id="sTarget" inputmode="decimal"></label>
+  </div>
+  <div class="card"><h2>貨物清單（一行一個）</h2><textarea id="sGoods" rows="8"></textarea></div>
+  <div class="card"><h2>員工名單（一行一個）</h2><textarea id="sStaff" rows="6"></textarea></div>
+  <div class="card"><h2>每日待辦事項（一行一個）</h2><textarea id="sChecks" rows="10"></textarea></div>
+  <div class="card"><button class="btn green" id="sSave">💾 儲存設定</button></div>
+  <div class="card"><h2>Google 試算表</h2>
+    <p class="hint">所有資料都存在這份 Google 試算表裡，可以直接打開看、或下載成 Excel（檔案 → 下載 → Microsoft Excel）。</p>
+    <a class="btn" id="sheetLink" href="#" target="_blank" style="text-decoration:none;display:inline-block">打開試算表</a>
+  </div>
+</section>
+</main>
+<datalist id="staffList"></datalist>
+<div id="toast"></div>
+<div id="pinBox"><div class="card" style="max-width:360px;text-align:center">
+  <h2>請輸入店內密碼</h2><input id="pinIn" type="password" inputmode="numeric" style="font-size:28px;width:100%;padding:8px;text-align:center;margin-bottom:12px">
+  <button class="btn green" id="pinOk" style="width:100%">進入</button></div></div>
+
+<script>
+const KEY='leanBento_cloud';
+const $=id=>document.getElementById(id);
+const num=v=>{const n=parseFloat(String(v??'').replace(/,/g,''));return isNaN(n)?0:n};
+const fmt=n=>Math.round(n).toLocaleString();
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(t,bad){const e=$('toast');e.textContent=t;e.style.background=bad?'#c0392b':'#2e8b57';e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',bad?4000:1600)}
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+let cur=ymd(new Date());
+let db={settings:{target:30000,goods:[],staff:[],checks:[]},days:{}};
+let pin=lsGet(KEY+'_pin')||'';
+function day(k=cur){return db.days[k]||(db.days[k]={costs:[],checks:{}})}
+
+// ===== 跟雲端溝通 =====
+let pending=0;
+function setStatus(){$('status').textContent=pending?'⏳ 存檔中…':'✔ 已同步'}
+// 資料服務網址（Google 試算表）
+const API='__API_URL__';
+function call(fn,...args){
+  pending++;setStatus();
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,pin,args})})
+    .then(r=>r.json())
+    .then(r=>{if(!r.ok)throw new Error(r.error);return r.data})
+    .then(d=>{pending--;setStatus();return d},
+      e=>{pending--;setStatus();const m=String(e&&e.message||e);
+        if(m==='PIN')askPin();
+        else if(m==='LOCKED')toast('密碼錯太多次，請 10 分鐘後再試',true);
+        else toast('存檔失敗，請檢查網路後再試一次',true);
+        throw e});
+}
+function reload(){
+  return call('getAll').then(r=>{db=r;$('sheetLink').href=r.url;$('pinBox').style.display='none';lsSet(KEY+'_pin',pin);refresh()}).catch(()=>{});
+}
+function askPin(){$('pinBox').style.display='flex';$('pinIn').value='';setTimeout(()=>$('pinIn').focus(),50)}
+$('pinOk').onclick=()=>{pin=$('pinIn').value.trim();reload()};
+$('pinIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('pinOk').click()});
+
+const REV=[['revenue','今日營收'],['boxes','今日便當數'],['delivery','外送金額'],['deliveryN','外送單數'],
+  ['uber','Ubereat'],['linepay','Linepay'],['courier','請外送員單數'],['promo','活動便當數']];
+$('fRevenue').innerHTML=REV.map(([k,t])=>`<label>${t}<input data-f="${k}" inputmode="decimal"></label>`).join('');
+$('fEarly').innerHTML=[0,1,2,3].map(i=>`<label>早班 ${i+1}<input data-f="early${i}" list="staffList"></label>`).join('');
+$('fLate').innerHTML=[0,1,2,3].map(i=>`<label>晚班 ${i+1}<input data-f="late${i}" list="staffList"></label>`).join('');
+
+function monthDays(prefix){return Object.keys(db.days).filter(k=>k.startsWith(prefix)).sort()}
+function costTotal(d){return (d.costs||[]).reduce((s,c)=>s+num(c.amt),0)}
+
+function renderDaily(){
+  const d=day();
+  document.querySelectorAll('[data-f]').forEach(el=>{if(document.activeElement!==el)el.value=d[el.dataset.f]??''});
+  $('fChecks').innerHTML=db.settings.checks.map(c=>`<label><input type="checkbox" data-c="${esc(c)}" ${d.checks&&d.checks[c]?'checked':''}>${esc(c)}</label>`).join('');
+  $('staffList').innerHTML=db.settings.staff.map(s=>`<option value="${esc(s)}">`).join('');
+  renderStats();
+}
+function renderStats(){
+  const d=day(),m=cur.slice(0,7);
+  let cumRev=0,cumBox=0;
+  monthDays(m).filter(k=>k<=cur).forEach(k=>{cumRev+=num(db.days[k].revenue);cumBox+=num(db.days[k].boxes)});
+  const rev=num(d.revenue),cost=costTotal(d),t=num(db.settings.target);
+  const s=[['今日營收',fmt(rev)],['目標達成率',t?Math.round(rev/t*100)+'%':'-'],['本月累計營收',fmt(cumRev)],
+    ['本月累積便當數',fmt(cumBox)],['今日支出總計',fmt(cost)],['今日營收－支出',fmt(rev-cost)]];
+  $('stats').innerHTML=s.map(([a,b])=>`<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('');
+}
+// 打字後停 0.7 秒自動存到雲端
+const timers={};
+function saveF(date,f,v){clearTimeout(timers[date+f]);delete timers[date+f];return call('saveField',date,f,v).catch(()=>{})}
+document.addEventListener('input',e=>{
+  const f=e.target.dataset.f;if(!f)return;
+  const date=cur,v=e.target.value;day()[f]=v;renderStats();
+  clearTimeout(timers[date+f]);pending++;setStatus();
+  timers[date+f]=setTimeout(()=>{pending--;saveF(date,f,v)},700);
+});
+document.addEventListener('change',e=>{
+  const c=e.target.dataset.c;if(c===undefined)return;
+  const d=day();d.checks=d.checks||{};d.checks[c]=e.target.checked;
+  call('saveField',cur,'checks',Object.keys(d.checks).filter(k=>d.checks[k])).catch(()=>{});
+});
+function flush(){Object.keys(timers).forEach(k=>{clearTimeout(timers[k]);pending--;});
+  const list=Object.keys(timers);list.forEach(k=>delete timers[k]);
+  // 立刻把正在打的欄位存掉
+  document.querySelectorAll('[data-f]').forEach(el=>{const k=cur+el.dataset.f;if(list.includes(k))saveF(cur,el.dataset.f,el.value)});setStatus()}
+$('saveDaily').onclick=()=>{flush();const t=setInterval(()=>{if(!pending){clearInterval(t);toast('已存檔 ✔')}},200)};
+
+// 進貨
+let selGood='';
+function renderCost(){
+  $('goodsChips').innerHTML=db.settings.goods.map(g=>`<button class="chip ${g===selGood?'on':''}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
+  const d=day();
+  $('costRows').innerHTML=(d.costs||[]).map((c,i)=>`<tr><td>${esc(c.time)}</td><td class="l">${esc(c.item)}</td><td class="l">${esc(c.note)}</td><td>${fmt(num(c.amt))}</td><td>${c.id?`<button class="btn red small" data-del="${i}">刪除</button>`:'…'}</td></tr>`).join('')
+    +`<tr class="total"><td colspan="3" class="l">支出總計</td><td>${fmt(costTotal(d))}</td><td></td></tr>`;
+}
+$('goodsChips').onclick=e=>{const g=e.target.dataset.g;if(g===undefined)return;selGood=g;$('cItem').value=g;renderCost();$('cAmt').focus()};
+$('cSave').onclick=()=>{
+  const item=$('cItem').value.trim(),amt=$('cAmt').value.trim();
+  if(!item){toast('請先選品項',true);return}
+  if(!amt||num(amt)===0){toast('請填金額',true);return}
+  const now=new Date(),date=cur;
+  const c={date,time:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),item,amt:num(amt),note:$('cNote').value.trim()};
+  const d=day();d.costs.push(c);
+  if(!db.settings.goods.includes(item))db.settings.goods.push(item);
+  $('cAmt').value='';$('cNote').value='';$('cItem').value='';selGood='';
+  renderCost();renderStats();
+  call('addCost',c).then(id=>{c.id=id;renderCost();toast('已存檔：'+item+' '+fmt(c.amt))})
+    .catch(()=>{d.costs.splice(d.costs.indexOf(c),1);renderCost();renderStats()});
+};
+$('cAmt').addEventListener('keydown',e=>{if(e.key==='Enter')$('cSave').click()});
+$('costRows').onclick=e=>{const i=e.target.dataset.del;if(i===undefined)return;
+  const d=day(),c=d.costs[i];if(!confirm(`刪除「${c.item} ${c.amt}」？`))return;
+  call('deleteCost',c.id).then(()=>{d.costs.splice(d.costs.indexOf(c),1);renderCost();renderStats();toast('已刪除')}).catch(()=>{})};
+
+// 月報表
+const COLS=[['日期'],['營收','revenue'],['便當數','boxes'],['外送金額','delivery'],['外送單數','deliveryN'],['Ubereat','uber'],['Linepay','linepay'],
+  ['外送員單','courier'],['活動便當','promo'],['支出總計','_cost'],['營收－支出','_net'],['存入銀行','bank'],['零錢','change'],['達成率','_rate'],['累計營收','_cum'],['填表人','filler']];
+function reportData(m){
+  let cum=0;const rows=[];const tot={};
+  monthDays(m).forEach(k=>{const d=db.days[k];
+    const has=REV.some(([f])=>d[f])||(d.costs||[]).length||d.bank;if(!has)return;
+    cum+=num(d.revenue);const cost=costTotal(d),t=num(db.settings.target);
+    const r={_date:k,_cost:cost,_net:num(d.revenue)-cost,_rate:t?Math.round(num(d.revenue)/t*100)+'%':'',_cum:cum};
+    COLS.slice(1).forEach(([,f])=>{if(!f.startsWith('_'))r[f]=d[f]??''});
+    rows.push(r);
+    COLS.slice(1).forEach(([,f])=>{if(!['_rate','_cum','filler'].includes(f))tot[f]=(tot[f]||0)+num(r[f])});
+  });
+  return {rows,tot};
+}
+function wd(k){return '日一二三四五六'[new Date(k+'T00:00').getDay()]}
+function renderReport(){
+  const m=$('month').value;const {rows,tot}=reportData(m);
+  const isNum=f=>!['filler','_rate'].includes(f);
+  $('repTable').innerHTML='<thead><tr>'+COLS.map(c=>`<th>${c[0]}</th>`).join('')+'</tr></thead><tbody>'+
+    rows.map(r=>'<tr>'+`<td class="l"><a href="#" data-go="${r._date}">${r._date.slice(5)}（${wd(r._date)}）</a></td>`+
+      COLS.slice(1).map(([,f])=>`<td${isNum(f)?'':' class="l"'}>${isNum(f)&&r[f]!==''?fmt(num(r[f])):esc(r[f])}</td>`).join('')+'</tr>').join('')+
+    `<tr class="total"><td class="l">合計（${rows.length}天）</td>`+COLS.slice(1).map(([,f])=>`<td>${f in tot?fmt(tot[f]):''}</td>`).join('')+'</tr></tbody>';
+  const g={};monthDays(m).forEach(k=>(db.days[k].costs||[]).forEach(c=>{g[c.item]=g[c.item]||{n:0,s:0};g[c.item].n++;g[c.item].s+=num(c.amt)}));
+  const ks=Object.keys(g).sort((a,b)=>g[b].s-g[a].s);const all=ks.reduce((s,k)=>s+g[k].s,0);
+  $('repGoods').innerHTML='<thead><tr><th>品項</th><th>筆數</th><th>金額</th><th>佔比</th></tr></thead><tbody>'+
+    ks.map(k=>`<tr><td class="l">${esc(k)}</td><td>${g[k].n}</td><td>${fmt(g[k].s)}</td><td>${all?Math.round(g[k].s/all*100):0}%</td></tr>`).join('')+
+    `<tr class="total"><td class="l">合計</td><td></td><td>${fmt(all)}</td><td></td></tr></tbody>`;
+}
+$('month').onchange=renderReport;
+$('repTable').onclick=e=>{const k=e.target.dataset.go;if(!k)return;e.preventDefault();setDate(k);showTab('daily')};
+
+// 設定
+function renderSettings(){const s=db.settings;$('sTarget').value=s.target;$('sGoods').value=s.goods.join('\n');$('sStaff').value=s.staff.join('\n');$('sChecks').value=s.checks.join('\n')}
+const lines=id=>$(id).value.split('\n').map(x=>x.trim()).filter(Boolean);
+$('sSave').onclick=()=>{const s={target:num($('sTarget').value),goods:lines('sGoods'),staff:lines('sStaff'),checks:lines('sChecks')};
+  call('saveSettings',s).then(()=>{db.settings=s;refresh();toast('設定已儲存 ✔')}).catch(()=>{})};
+
+// 日期、分頁
+function setDate(k){flush();if(document.activeElement)document.activeElement.blur();cur=k;$('date').value=k;const d=new Date(k+'T00:00');
+  $('roc').textContent=`民國 ${d.getFullYear()-1911} 年 ${d.getMonth()+1} 月 ${d.getDate()} 日（${wd(k)}）`;
+  $('month').value=k.slice(0,7);refresh()}
+function shift(n){const d=new Date(cur+'T00:00');d.setDate(d.getDate()+n);setDate(ymd(d))}
+$('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);$('today').onclick=()=>setDate(ymd(new Date()));
+$('date').onchange=e=>e.target.value&&setDate(e.target.value);
+function showTab(t){flush();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));renderReport();window.scrollTo(0,0);
+  if(!pending)reload()}
+document.querySelector('nav').onclick=e=>e.target.dataset.tab&&showTab(e.target.dataset.tab);
+$('reload').onclick=()=>{flush();reload().then(()=>toast('已更新成最新資料'))};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!pending)reload()});
+function refresh(){renderDaily();renderCost();renderReport();renderSettings()}
+// 字體大小
+let fs=num(lsGet(KEY+'_fs'))||1;
+function applyFs(){document.body.style.zoom=fs;lsSet(KEY+'_fs',fs);
+  document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px')}
+$('fsUp').onclick=()=>{fs=Math.min(1.6,+(fs+0.1).toFixed(1));applyFs()};
+$('fsDown').onclick=()=>{fs=Math.max(0.7,+(fs-0.1).toFixed(1));applyFs()};
+window.addEventListener('resize',applyFs);
+applyFs();
+setDate(cur);
+reload();
+</script>
+</body>
+</html>
