@@ -167,7 +167,10 @@ let pending=0;
 function setStatus(){$('status').textContent=pending?'⏳ 存檔中…':'✔ 已同步'}
 // 資料服務網址（Google 試算表）
 const API='https://script.google.com/macros/s/AKfycbz5o5tGUqonuEfZVhnLgwtLUluuinKzWyhzaIIfUB3iIJqYbA-0sA6RwxPyJdEXFw/exec';
+let needPin=false;
 function call(fn,...args){
+  // 密碼錯了就先停，不要一直用錯的密碼去試（會被鎖）
+  if(needPin&&fn!=='getAll'){askPin();return Promise.reject(new Error('PIN'))}
   pending++;setStatus();
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,pin,args})})
     .then(r=>r.json())
@@ -180,10 +183,10 @@ function call(fn,...args){
         throw e});
 }
 function reload(){
-  return call('getAll').then(r=>{db=r;$('sheetLink').href=r.url;$('pinBox').style.display='none';lsSet(KEY+'_pin',pin);refresh()}).catch(()=>{});
+  return call('getAll').then(r=>{needPin=false;db=r;$('sheetLink').href=r.url;$('pinBox').style.display='none';lsSet(KEY+'_pin',pin);refresh()}).catch(()=>{});
 }
-function askPin(){$('pinBox').style.display='flex';$('pinIn').value='';setTimeout(()=>$('pinIn').focus(),50)}
-$('pinOk').onclick=()=>{pin=$('pinIn').value.trim();reload()};
+function askPin(){needPin=true;$('pinBox').style.display='flex';$('pinIn').value='';setTimeout(()=>$('pinIn').focus(),50)}
+$('pinOk').onclick=()=>{pin=$('pinIn').value.trim();reload().then(()=>{if($('pinBox').style.display==='none')needPin=false})};
 $('pinIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('pinOk').click()});
 
 const REV=[['revenue','今日營收'],['boxes','今日便當數'],['delivery','外送金額'],['deliveryN','外送單數'],
