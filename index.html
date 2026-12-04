@@ -22,7 +22,7 @@ header h1{margin:0 0 6px;font-size:26px}
 .datebar button{font-size:21px;padding:4px 10px;border:0;border-radius:6px;background:#fff;color:#1f4e8c;cursor:pointer}
 #roc{font-weight:bold}
 nav{display:flex;background:#fff;border-bottom:1px solid #ddd;position:sticky;top:var(--hh,90px);z-index:4}
-nav button{flex:1;padding:12px 4px;border:0;background:none;font-size:21px;cursor:pointer;border-bottom:3px solid transparent}
+nav button{flex:1;white-space:nowrap;padding:12px 4px;border:0;background:none;font-size:21px;cursor:pointer;border-bottom:3px solid transparent}
 nav button.on{border-bottom-color:#1f4e8c;color:#1f4e8c;font-weight:bold}
 main{max-width:980px;margin:0 auto;padding:12px}
 section{display:none}section.on{display:block}
@@ -70,7 +70,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
 </header>
 <nav>
   <button data-tab="daily" class="on">今日填寫</button>
-  <button data-tab="cost">進貨／支出</button>
+  <button data-tab="cost">支出</button>
   <button data-tab="report">月報表</button>
   <button data-tab="settings">設定</button>
 </nav>
@@ -102,7 +102,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
 
 <!-- 進貨／支出 -->
 <section id="cost">
-  <div class="card"><h2>新增一筆進貨／支出</h2>
+  <div class="card"><h2>新增一筆支出</h2>
     <p class="hint" style="margin-top:0">① 點選貨物 → ② 填金額 → ③ 存檔。同一天可以分好幾次填。</p>
     <div class="chips" id="goodsChips"></div>
     <div class="row">
