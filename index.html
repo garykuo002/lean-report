@@ -17,6 +17,7 @@
 body{margin:0;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;background:#f3f5f8;color:#222;font-size:21px}
 header{background:#1f4e8c;color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));position:sticky;top:0;z-index:5}
 header h1{margin:0 0 6px;font-size:26px}
+#gear{position:absolute;top:max(8px,env(safe-area-inset-top));right:10px;background:none;border:1px solid rgba(255,255,255,.4);color:rgba(255,255,255,.75);border-radius:6px;font-size:13px;padding:3px 8px;cursor:pointer}
 .datebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .datebar input{font-size:21px;padding:4px}
 .datebar button{font-size:21px;padding:4px 10px;border:0;border-radius:6px;background:#fff;color:#1f4e8c;cursor:pointer}
@@ -62,7 +63,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
 </head>
 <body>
 <header>
-  <h1>樂恩便當日報表</h1>
+  <h1>樂恩便當日報表</h1><button id="gear" title="設定（管理者）">⚙ 設定</button>
   <div class="datebar">
     <button id="prev">◀</button><input type="date" id="date"><button id="next">▶</button>
     <button id="today">今天</button><button id="fsDown">字 小</button><button id="fsUp">字 大</button><button id="reload">🔄 更新</button><span id="status"></span><span id="roc"></span>
@@ -72,16 +73,14 @@ tr.total td{font-weight:bold;background:#fff8e1}
   <button data-tab="daily" class="on">今日填寫</button>
   <button data-tab="cost">支出</button>
   <button data-tab="report">月報表</button>
-  <button data-tab="settings">設定</button>
 </nav>
 <main>
 
 <!-- 今日填寫 -->
 <section id="daily" class="on">
-  <div class="card"><h2>今日重點（自動計算）</h2><div class="stats" id="stats"></div></div>
   <div class="card"><h2>營收</h2><div class="grid" id="fRevenue"></div></div>
   <div class="card"><h2>人員</h2>
-    <label>填表人<input data-f="filler" list="staffList"></label>
+    <label>填表人<select data-f="filler" class="staffSel"></select></label>
     <p class="hint">早班 08:00～</p><div class="grid" id="fEarly"></div>
     <p class="hint">晚班 ～20:00</p><div class="grid" id="fLate"></div>
   </div>
@@ -97,6 +96,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
     <label>不明<input data-f="unknown"></label>
   </div></div>
   <div class="card"><h2>每日待辦事項</h2><div class="checks" id="fChecks"></div></div>
+  <div class="card"><h2>今日重點（自動計算）</h2><div class="stats" id="stats"></div></div>
   <div class="saveBar"><button class="btn green" id="saveDaily">💾 存檔</button></div>
 </section>
 
@@ -142,7 +142,6 @@ tr.total td{font-weight:bold;background:#fff8e1}
   </div>
 </section>
 </main>
-<datalist id="staffList"></datalist>
 <div id="toast"></div>
 <div id="pinBox"><div class="card" style="max-width:360px;text-align:center">
   <h2>請輸入店內密碼</h2><input id="pinIn" type="password" inputmode="numeric" style="font-size:28px;width:100%;padding:8px;text-align:center;margin-bottom:12px">
@@ -190,17 +189,20 @@ $('pinIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('pinOk').click()}
 const REV=[['revenue','今日營收'],['boxes','今日便當數'],['delivery','外送金額'],['deliveryN','外送單數'],
   ['uber','Ubereat'],['linepay','Linepay'],['courier','請外送員單數'],['promo','活動便當數']];
 $('fRevenue').innerHTML=REV.map(([k,t])=>`<label>${t}<input data-f="${k}" inputmode="decimal"></label>`).join('');
-$('fEarly').innerHTML=[0,1,2,3].map(i=>`<label>早班 ${i+1}<input data-f="early${i}" list="staffList"></label>`).join('');
-$('fLate').innerHTML=[0,1,2,3].map(i=>`<label>晚班 ${i+1}<input data-f="late${i}" list="staffList"></label>`).join('');
+$('fEarly').innerHTML=[0,1,2,3].map(i=>`<label>早班 ${i+1}<select data-f="early${i}" class="staffSel"></select></label>`).join('');
+$('fLate').innerHTML=[0,1,2,3].map(i=>`<label>晚班 ${i+1}<select data-f="late${i}" class="staffSel"></select></label>`).join('');
 
 function monthDays(prefix){return Object.keys(db.days).filter(k=>k.startsWith(prefix)).sort()}
 function costTotal(d){return (d.costs||[]).reduce((s,c)=>s+num(c.amt),0)}
 
 function renderDaily(){
   const d=day();
-  document.querySelectorAll('[data-f]').forEach(el=>{if(document.activeElement!==el)el.value=d[el.dataset.f]??''});
+  // 員工下拉選單：空白＋員工名單（舊資料裡不在名單的名字也保留）
+  document.querySelectorAll('select.staffSel').forEach(el=>{const v=d[el.dataset.f]??'';
+    const names=db.settings.staff.includes(v)||!v?db.settings.staff:db.settings.staff.concat([v]);
+    el.innerHTML='<option value="">（請選擇）</option>'+names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')});
+  document.querySelectorAll('[data-f]').forEach(el=>{if(document.activeElement!==el||el.tagName==='SELECT')el.value=d[el.dataset.f]??''});
   $('fChecks').innerHTML=db.settings.checks.map(c=>`<label><input type="checkbox" data-c="${esc(c)}" ${d.checks&&d.checks[c]?'checked':''}>${esc(c)}</label>`).join('');
-  $('staffList').innerHTML=db.settings.staff.map(s=>`<option value="${esc(s)}">`).join('');
   renderStats();
 }
 function renderStats(){
@@ -216,12 +218,13 @@ function renderStats(){
 const timers={};
 function saveF(date,f,v){clearTimeout(timers[date+f]);delete timers[date+f];return call('saveField',date,f,v).catch(()=>{})}
 document.addEventListener('input',e=>{
-  const f=e.target.dataset.f;if(!f)return;
+  const f=e.target.dataset.f;if(!f||e.target.tagName==='SELECT')return;
   const date=cur,v=e.target.value;day()[f]=v;renderStats();
   clearTimeout(timers[date+f]);pending++;setStatus();
   timers[date+f]=setTimeout(()=>{pending--;saveF(date,f,v)},700);
 });
 document.addEventListener('change',e=>{
+  if(e.target.tagName==='SELECT'&&e.target.dataset.f){const f=e.target.dataset.f;day()[f]=e.target.value;saveF(cur,f,e.target.value);return}
   const c=e.target.dataset.c;if(c===undefined)return;
   const d=day();d.checks=d.checks||{};d.checks[c]=e.target.checked;
   call('saveField',cur,'checks',Object.keys(d.checks).filter(k=>d.checks[k])).catch(()=>{});
@@ -307,6 +310,7 @@ $('date').onchange=e=>e.target.value&&setDate(e.target.value);
 function showTab(t){flush();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));renderReport();window.scrollTo(0,0);
   if(!pending)reload()}
+$('gear').onclick=()=>{if(confirm('設定僅限管理者修改，確定要進入？'))showTab('settings')};
 document.querySelector('nav').onclick=e=>e.target.dataset.tab&&showTab(e.target.dataset.tab);
 $('reload').onclick=()=>{flush();reload().then(()=>toast('已更新成最新資料'))};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!pending)reload()});
