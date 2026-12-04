@@ -113,6 +113,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
 <!-- 進貨／支出 -->
 <section id="cost">
   <div class="card"><h2>新增一筆支出</h2>
+    <p class="hint" id="pastHint" style="display:none;color:#c0392b;font-weight:bold">🔒 這是過去的日期：新增或刪除支出需要輸入進階密碼</p>
     <p class="hint" style="margin-top:0">① 點選貨物 → ② 填金額 → ③ 存檔。同一天可以分好幾次填。</p>
     <div class="chips" id="goodsChips"></div>
     <div class="row">
@@ -202,7 +203,7 @@ function call(fn,...args){
     .then(d=>{pending--;setStatus();return d},
       e=>{pending--;if(fn!=='getAll')failN++;setStatus();const m=String(e&&e.message||e);
         if(m==='PIN')askPin();
-        else if(m==='ADMIN')toast('進階密碼錯誤',true);
+        else if(m==='ADMIN'){adminPin='';toast('進階密碼錯誤',true)}
         else if(m==='NOADMIN')toast('還沒設定進階密碼（試算表「設定」F2）',true);
         else if(m==='NODATA')toast('這個月份還沒有資料',true);
         else if(m==='LOCKED')toast('密碼錯太多次，請 10 分鐘後再試',true);
@@ -273,7 +274,13 @@ $('saveDaily').onclick=()=>{const f0=failN;flush();const t0=Date.now();
 
 // 進貨
 let selGood='';
+// 過去的日期（不是今天以後）
+function isPast(){return cur<ymd(new Date())}
+// 需要進階密碼才做的動作：已經輸入過就直接做，沒有就先跳密碼框
+let advAction=null;
+function withAdmin(fn){if(adminPin){fn();return}advAction=fn;$('advIn').value='';$('advBox').style.display='flex';setTimeout(()=>$('advIn').focus(),50)}
 function renderCost(){
+  $('pastHint').style.display=isPast()?'block':'none';
   $('goodsChips').innerHTML=db.settings.goods.map(g=>`<button class="chip ${g===selGood?'on':''}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
   const d=day();
   $('costRows').innerHTML=(d.costs||[]).map((c,i)=>`<tr><td>${esc(c.time)}</td><td class="l">${esc(c.item)}</td><td class="l">${esc(c.note)}</td><td>${fmt(num(c.amt))}</td><td>${c.id?`<button class="btn red small" data-del="${i}">刪除</button>`:'…'}</td></tr>`).join('')
@@ -281,22 +288,27 @@ function renderCost(){
 }
 $('goodsChips').onclick=e=>{const g=e.target.dataset.g;if(g===undefined)return;selGood=g;$('cItem').value=g;renderCost();$('cAmt').focus()};
 $('cSave').onclick=()=>{
-  const item=$('cItem').value.trim(),amt=$('cAmt').value.trim();
-  if(!item){toast('請先選品項',true);return}
-  if(!amt||num(amt)===0){toast('請填金額',true);return}
+  const item0=$('cItem').value.trim(),amt0=$('cAmt').value.trim();
+  if(!item0){toast('請先選品項',true);return}
+  if(!amt0||num(amt0)===0){toast('請填金額',true);return}
+  if(isPast())withAdmin(addCostNow);else addCostNow();
+};
+function addCostNow(){
+  const item=$('cItem').value.trim(),amt=$('cAmt').value.trim();if(!item||!amt)return;
   const now=new Date(),date=cur;
   const c={date,time:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),item,amt:num(amt),note:$('cNote').value.trim()};
   const d=day();d.costs.push(c);
   if(!db.settings.goods.includes(item))db.settings.goods.push(item);
   $('cAmt').value='';$('cNote').value='';$('cItem').value='';selGood='';
   renderCost();renderStats();
-  call('addCost',c).then(id=>{c.id=id;renderCost();toast('已存檔：'+item+' '+fmt(c.amt))})
+  call('addCost',c,adminPin).then(id=>{c.id=id;renderCost();toast('已存檔：'+item+' '+fmt(c.amt))})
     .catch(()=>{d.costs.splice(d.costs.indexOf(c),1);renderCost();renderStats()});
-};
+}
 $('cAmt').addEventListener('keydown',e=>{if(e.key==='Enter')$('cSave').click()});
 $('costRows').onclick=e=>{const i=e.target.dataset.del;if(i===undefined)return;
   const d=day(),c=d.costs[i];if(!confirm(`刪除「${c.item} ${c.amt}」？`))return;
-  call('deleteCost',c.id).then(()=>{d.costs.splice(d.costs.indexOf(c),1);renderCost();renderStats();toast('已刪除')}).catch(()=>{})};
+  const del=()=>call('deleteCost',c.id,adminPin).then(()=>{d.costs.splice(d.costs.indexOf(c),1);renderCost();renderStats();toast('已刪除')}).catch(()=>{});
+  if(isPast())withAdmin(del);else del()};
 
 // 月報表
 const COLS=[['日期'],['營收','revenue'],['便當數','boxes'],['外送金額','delivery'],['外送單數','deliveryN'],['Ubereat','uber'],['Linepay','linepay'],
@@ -348,11 +360,13 @@ function showTab(t){flush();document.querySelectorAll('nav button').forEach(b=>b
   if(!busy())reload()}
 // 進階：損益表（進階密碼只記在這次打開的畫面，關掉就要重輸）
 let adminPin='';
-$('advBtn').onclick=()=>{if(adminPin){showTab('pl');loadPL();return}$('advIn').value='';$('advBox').style.display='flex';setTimeout(()=>$('advIn').focus(),50)};
-$('advCancel').onclick=()=>$('advBox').style.display='none';
+$('advBtn').onclick=()=>{advAction=null;if(adminPin){showTab('pl');loadPL();return}$('advIn').value='';$('advBox').style.display='flex';setTimeout(()=>$('advIn').focus(),50)};
+$('advCancel').onclick=()=>{advAction=null;$('advBox').style.display='none'};
 $('advIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('advOk').click()});
 $('advOk').onclick=()=>{
   const p=$('advIn').value.trim();if(!p)return;
+  // 從「過去日期的支出」來的：記住密碼後直接做那個動作（密碼對不對由雲端檢查）
+  if(advAction){const f=advAction;advAction=null;adminPin=p;$('advBox').style.display='none';f();return}
   if(!$('plMonth').value)$('plMonth').value=cur.slice(0,7);
   const enter=r=>{adminPin=p;$('advBox').style.display='none';showTab('pl');renderPL(r)};
   call('getPL',p,$('plMonth').value).then(enter)
