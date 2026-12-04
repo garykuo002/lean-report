@@ -74,7 +74,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
   <h1>樂恩便當日報表</h1><div id="topBtns"><button id="advBtn" title="損益表（管理者）">📊 進階</button><button id="gear" title="設定（管理者）">⚙ 設定</button></div>
   <div class="datebar">
     <button id="prev">◀</button><input type="date" id="date"><button id="next">▶</button>
-    <button id="today">今天</button><button id="fsDown">字 小</button><button id="fsUp">字 大</button><button id="reload">🔄 更新</button><span id="status"></span><span id="roc"></span>
+    <button id="today">今天</button><button id="reload">🔄 更新</button><span id="status"></span><span id="roc"></span>
   </div>
 </header>
 <nav>
@@ -385,12 +385,10 @@ document.querySelector('nav').onclick=e=>e.target.dataset.tab&&showTab(e.target.
 $('reload').onclick=()=>{flush();reload().then(()=>toast('已更新成最新資料'))};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!busy())reload()});
 function refresh(){renderDaily();renderCost();renderReport();renderSettings()}
-// 字體大小
-let fs=num(lsGet(KEY+'_fs'))||1;
-function applyFs(){document.body.style.zoom=fs;lsSet(KEY+'_fs',fs);
+// 字體大小：一律用大字（固定 1.1 倍，不給員工調整）
+const fs=1.1;
+function applyFs(){document.body.style.zoom=fs;
   document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px')}
-$('fsUp').onclick=()=>{fs=Math.min(1.6,+(fs+0.1).toFixed(1));applyFs()};
-$('fsDown').onclick=()=>{fs=Math.max(0.7,+(fs-0.1).toFixed(1));applyFs()};
 window.addEventListener('resize',applyFs);
 applyFs();
 setDate(cur);
