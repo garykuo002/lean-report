@@ -17,7 +17,15 @@
 body{margin:0;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;background:#f3f5f8;color:#222;font-size:21px}
 header{background:#1f4e8c;color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));position:sticky;top:0;z-index:5}
 header h1{margin:0 0 6px;font-size:26px}
-#gear{position:absolute;top:max(8px,env(safe-area-inset-top));right:10px;background:none;border:1px solid rgba(255,255,255,.4);color:rgba(255,255,255,.75);border-radius:6px;font-size:13px;padding:3px 8px;cursor:pointer}
+#topBtns{position:absolute;top:max(8px,env(safe-area-inset-top));right:10px;display:flex;gap:6px}
+#plWrap table{font-size:15px}#plWrap td,#plWrap th{padding:4px 6px}
+#plWrap tr.h td{background:#eef3fb;font-weight:bold;text-align:center}
+#plWrap tr.t td{background:#fff8e1;font-weight:bold}
+#plWrap td:first-child{position:sticky;left:0;background:#fff;z-index:1}
+#plWrap tr.h td:first-child{background:#eef3fb}#plWrap tr.t td:first-child{background:#fff8e1}
+.plSum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}
+#advBox{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:20}
+#gear,#advBtn{background:none;border:1px solid rgba(255,255,255,.4);color:rgba(255,255,255,.75);border-radius:6px;font-size:13px;padding:3px 8px;cursor:pointer}
 .datebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .datebar input{font-size:21px;padding:4px}
 .datebar button{font-size:21px;padding:4px 10px;border:0;border-radius:6px;background:#fff;color:#1f4e8c;cursor:pointer}
@@ -63,7 +71,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
 </head>
 <body>
 <header>
-  <h1>樂恩便當日報表</h1><button id="gear" title="設定（管理者）">⚙ 設定</button>
+  <h1>樂恩便當日報表</h1><div id="topBtns"><button id="advBtn" title="損益表（管理者）">📊 進階</button><button id="gear" title="設定（管理者）">⚙ 設定</button></div>
   <div class="datebar">
     <button id="prev">◀</button><input type="date" id="date"><button id="next">▶</button>
     <button id="today">今天</button><button id="fsDown">字 小</button><button id="fsUp">字 大</button><button id="reload">🔄 更新</button><span id="status"></span><span id="roc"></span>
@@ -141,8 +149,20 @@ tr.total td{font-weight:bold;background:#fff8e1}
     <a class="btn" id="sheetLink" href="#" target="_blank" style="text-decoration:none;display:inline-block">打開試算表</a>
   </div>
 </section>
+<!-- 進階：損益表 -->
+<section id="pl">
+  <div class="card"><div class="row">
+    <label>月份<input type="month" id="plMonth"></label>
+    <button class="btn" id="plLoad">🔄 重新整理</button>
+    <button class="btn gray" id="plLock">🔒 離開進階</button>
+  </div><p class="hint">黃色的固定支出（房租、人事費用…）請到 Google 試算表的損益分頁填寫。</p></div>
+  <div class="card"><h2 id="plTitle">損益表</h2><div class="plSum" id="plSum"></div><div class="scroll" id="plWrap"></div></div>
+</section>
 </main>
 <div id="toast"></div>
+<div id="advBox"><div class="card" style="max-width:360px;text-align:center">
+  <h2>請輸入進階密碼</h2><input id="advIn" type="password" inputmode="numeric" style="font-size:28px;width:100%;padding:8px;text-align:center;margin-bottom:12px">
+  <div class="row"><button class="btn gray" id="advCancel" style="flex:1">取消</button><button class="btn green" id="advOk" style="flex:1">進入</button></div></div></div>
 <div id="pinBox"><div class="card" style="max-width:360px;text-align:center">
   <h2>請輸入店內密碼</h2><input id="pinIn" type="password" inputmode="numeric" style="font-size:28px;width:100%;padding:8px;text-align:center;margin-bottom:12px">
   <button class="btn green" id="pinOk" style="width:100%">進入</button></div></div>
@@ -163,8 +183,10 @@ let pin=lsGet(KEY+'_pin')||'';
 function day(k=cur){return db.days[k]||(db.days[k]={costs:[],checks:{}})}
 
 // ===== 跟雲端溝通 =====
-let pending=0;
-function setStatus(){$('status').textContent=pending?'⏳ 存檔中…':'✔ 已同步'}
+const timers={};   // 欄位 → 等 0.7 秒後存檔的計時器
+let pending=0,failN=0;   // pending＝正在傳到雲端的數量；failN＝存檔失敗累計次數
+function busy(){return pending>0||Object.keys(timers).length>0}
+function setStatus(){$('status').textContent=busy()?'⏳ 存檔中…':'✔ 已同步'}
 // 資料服務網址（Google 試算表）
 const API='https://script.google.com/macros/s/AKfycbz5o5tGUqonuEfZVhnLgwtLUluuinKzWyhzaIIfUB3iIJqYbA-0sA6RwxPyJdEXFw/exec';
 let needPin=false;
@@ -176,8 +198,11 @@ function call(fn,...args){
     .then(r=>r.json())
     .then(r=>{if(!r.ok)throw new Error(r.error);return r.data})
     .then(d=>{pending--;setStatus();return d},
-      e=>{pending--;setStatus();const m=String(e&&e.message||e);
+      e=>{pending--;if(fn!=='getAll')failN++;setStatus();const m=String(e&&e.message||e);
         if(m==='PIN')askPin();
+        else if(m==='ADMIN')toast('進階密碼錯誤',true);
+        else if(m==='NOADMIN')toast('還沒設定進階密碼（試算表「設定」F2）',true);
+        else if(m==='NODATA')toast('這個月份還沒有資料',true);
         else if(m==='LOCKED')toast('密碼錯太多次，請 10 分鐘後再試',true);
         else toast('存檔失敗，請檢查網路後再試一次',true);
         throw e});
@@ -217,14 +242,13 @@ function renderStats(){
     ['本月累積便當數',fmt(cumBox)],['今日支出總計',fmt(cost)],['今日營收－支出',fmt(rev-cost)]];
   $('stats').innerHTML=s.map(([a,b])=>`<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('');
 }
-// 打字後停 0.7 秒自動存到雲端
-const timers={};
-function saveF(date,f,v){clearTimeout(timers[date+f]);delete timers[date+f];return call('saveField',date,f,v).catch(()=>{})}
+// 打字後停 0.7 秒自動存到雲端（timers 宣告在上面「跟雲端溝通」）
+function saveF(date,f,v){clearTimeout(timers[date+f]);delete timers[date+f];const p=call('saveField',date,f,v).catch(()=>{});setStatus();return p}
 document.addEventListener('input',e=>{
   const f=e.target.dataset.f;if(!f||e.target.tagName==='SELECT')return;
   const date=cur,v=e.target.value;day()[f]=v;renderStats();
-  clearTimeout(timers[date+f]);pending++;setStatus();
-  timers[date+f]=setTimeout(()=>{pending--;saveF(date,f,v)},700);
+  clearTimeout(timers[date+f]);
+  timers[date+f]=setTimeout(()=>saveF(date,f,v),700);setStatus();
 });
 document.addEventListener('change',e=>{
   if(e.target.tagName==='SELECT'&&e.target.dataset.f){const f=e.target.dataset.f;day()[f]=e.target.value;saveF(cur,f,e.target.value);return}
@@ -232,11 +256,16 @@ document.addEventListener('change',e=>{
   const d=day();d.checks=d.checks||{};d.checks[c]=e.target.checked;
   call('saveField',cur,'checks',Object.keys(d.checks).filter(k=>d.checks[k])).catch(()=>{});
 });
-function flush(){Object.keys(timers).forEach(k=>{clearTimeout(timers[k]);pending--;});
-  const list=Object.keys(timers);list.forEach(k=>delete timers[k]);
-  // 立刻把正在打的欄位存掉
-  document.querySelectorAll('[data-f]').forEach(el=>{const k=cur+el.dataset.f;if(list.includes(k))saveF(cur,el.dataset.f,el.value)});setStatus()}
-$('saveDaily').onclick=()=>{flush();const t=setInterval(()=>{if(!pending){clearInterval(t);toast('已存檔 ✔')}},200)};
+function flush(){const list=Object.keys(timers);
+  // 立刻把還在等的欄位存掉（用畫面上現在的值）
+  document.querySelectorAll('[data-f]').forEach(el=>{const k=cur+el.dataset.f;if(list.includes(k))saveF(cur,el.dataset.f,el.value)});
+  list.forEach(k=>{if(timers[k]){clearTimeout(timers[k]);delete timers[k]}});   // 別天的欄位（理論上不會有）也清掉，免得卡住
+  setStatus()}
+// 按存檔：等全部傳完 → 成功跳綠色「已存檔」；失敗會跳紅色訊息；超過 20 秒還沒好就提醒
+$('saveDaily').onclick=()=>{const f0=failN;flush();const t0=Date.now();
+  const t=setInterval(()=>{
+    if(!busy()){clearInterval(t);if(failN===f0)toast('已存檔 ✔');return}
+    if(Date.now()-t0>20000){clearInterval(t);toast('網路比較慢，還在存檔中，請稍等一下',true)}},200)};
 
 // 進貨
 let selGood='';
@@ -312,11 +341,47 @@ $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);$('today').onclic
 $('date').onchange=e=>e.target.value&&setDate(e.target.value);
 function showTab(t){flush();document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));renderReport();window.scrollTo(0,0);
-  if(!pending)reload()}
+  if(!busy())reload()}
+// 進階：損益表（進階密碼只記在這次打開的畫面，關掉就要重輸）
+let adminPin='';
+$('advBtn').onclick=()=>{if(adminPin){showTab('pl');loadPL();return}$('advIn').value='';$('advBox').style.display='flex';setTimeout(()=>$('advIn').focus(),50)};
+$('advCancel').onclick=()=>$('advBox').style.display='none';
+$('advIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('advOk').click()});
+$('advOk').onclick=()=>{
+  const p=$('advIn').value.trim();if(!p)return;
+  if(!$('plMonth').value)$('plMonth').value=cur.slice(0,7);
+  const enter=r=>{adminPin=p;$('advBox').style.display='none';showTab('pl');renderPL(r)};
+  call('getPL',p,$('plMonth').value).then(enter)
+    .catch(e=>{const m=String(e&&e.message);if(m==='NODATA')enter(null);else $('advIn').value=''});
+};
+function loadPL(){
+  if(!adminPin)return;
+  $('plWrap').innerHTML='<p class="hint">讀取中…</p>';
+  call('getPL',adminPin,$('plMonth').value).then(renderPL)
+    .catch(e=>{const m=String(e&&e.message);if(m==='ADMIN'){adminPin='';showTab('daily')}else renderPL(null)});
+}
+$('plMonth').onchange=loadPL;$('plLoad').onclick=loadPL;
+$('plLock').onclick=()=>{adminPin='';showTab('daily')};
+function renderPL(r){
+  if(!r){$('plTitle').textContent='損益表';$('plSum').innerHTML='';$('plWrap').innerHTML='<p class="hint">這個月份還沒有資料。</p>';return}
+  $('plTitle').textContent=r.name;
+  const v=r.values;
+  // 下方總結（實際收入／總支出／淨利）
+  const sum={};
+  v.forEach((row,i)=>{if(['實際收入','總支出','淨利'].includes(row[0])&&v[i+1])sum[row[0]]=v[i+1][0]});
+  $('plSum').innerHTML=['實際收入','總支出','淨利'].map(k=>`<div class="stat"><span>${k}</span><b>${esc(sum[k]||'0')}</b></div>`).join('');
+  // 表格：到「佔營收」那列為止，拿掉整欄都空白的欄
+  let end=v.findIndex(row=>row[0]==='佔營收');end=end<0?v.length:end+1;
+  const rows=v.slice(0,end);
+  const cols=rows[0].map((_,c)=>c).filter(c=>rows.slice(1).some(row=>row[c]!==''));
+  $('plWrap').innerHTML='<table>'+rows.map((row,i)=>{
+    const cls=i<2?'h':(row[0]==='合計'||row[0]==='佔營收')?'t':'';
+    return `<tr class="${cls}">`+cols.map(c=>`<td${c<2?' class="l"':''}>${esc(row[c])}</td>`).join('')+'</tr>'}).join('')+'</table>';
+}
 $('gear').onclick=()=>{if(confirm('設定僅限管理者修改，確定要進入？'))showTab('settings')};
 document.querySelector('nav').onclick=e=>e.target.dataset.tab&&showTab(e.target.dataset.tab);
 $('reload').onclick=()=>{flush();reload().then(()=>toast('已更新成最新資料'))};
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!pending)reload()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!busy())reload()});
 function refresh(){renderDaily();renderCost();renderReport();renderSettings()}
 // 字體大小
 let fs=num(lsGet(KEY+'_fs'))||1;
