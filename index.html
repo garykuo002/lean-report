@@ -69,6 +69,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
 .saveBar{position:sticky;bottom:0;background:#f3f5f8;padding:8px 0;text-align:center}
 #status{font-size:18px;margin-left:4px}
 #pinBox{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:20}
+#daily.locked input,#daily.locked select,#daily.locked textarea{background:#f2f2f2;color:#555}
 </style>
 </head>
 <body>
@@ -88,6 +89,9 @@ tr.total td{font-weight:bold;background:#fff8e1}
 
 <!-- 今日填寫 -->
 <section id="daily" class="on">
+  <div class="card" id="lockBar" style="display:none;background:#fdecea;color:#c0392b;font-weight:bold">
+    🔒 這是過去的日期，只能看、不能改
+    <button class="btn small" id="unlockBtn" style="margin-left:8px">輸入進階密碼修改</button></div>
   <div class="card"><h2>營收</h2><div class="grid" id="fRevenue"></div></div>
   <div class="card"><h2>人員</h2>
     <label>填表人<select data-f="filler" class="staffSel"></select></label>
@@ -203,7 +207,7 @@ function call(fn,...args){
     .then(d=>{pending--;setStatus();return d},
       e=>{pending--;if(fn!=='getAll')failN++;setStatus();const m=String(e&&e.message||e);
         if(m==='PIN')askPin();
-        else if(m==='ADMIN'){adminPin='';toast('進階密碼錯誤',true)}
+        else if(m==='ADMIN'){adminPin='';toast('進階密碼錯誤',true);setTimeout(reload,300)}
         else if(m==='NOADMIN')toast('還沒設定進階密碼（試算表「設定」F2）',true);
         else if(m==='NODATA')toast('這個月份還沒有資料',true);
         else if(m==='LOCKED')toast('密碼錯太多次，請 10 分鐘後再試',true);
@@ -234,8 +238,16 @@ function renderDaily(){
     el.innerHTML='<option value="">（請選擇）</option>'+names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')});
   document.querySelectorAll('[data-f]').forEach(el=>{if(document.activeElement!==el||el.tagName==='SELECT')el.value=d[el.dataset.f]??''});
   $('fChecks').innerHTML=db.settings.checks.map(c=>`<label><input type="checkbox" data-c="${esc(c)}" ${d.checks&&d.checks[c]?'checked':''}>${esc(c)}</label>`).join('');
+  applyLock();
   renderStats();
 }
+// 過去的日期：今日填寫整頁只能看，輸入進階密碼才能改
+function dailyLocked(){return isPast()&&!adminPin}
+function applyLock(){const L=dailyLocked();
+  $('daily').classList.toggle('locked',L);$('lockBar').style.display=L?'block':'none';
+  document.querySelectorAll('#daily input,#daily select,#daily textarea').forEach(el=>{
+    if(el.type==='checkbox'||el.tagName==='SELECT')el.disabled=L;else el.readOnly=L})}
+$('unlockBtn').onclick=()=>withAdmin(applyLock);
 function renderStats(){
   const d=day(),m=cur.slice(0,7);
   let cumRev=0,cumBox=0;
@@ -248,18 +260,20 @@ function renderStats(){
 // 打字後停 0.7 秒自動存到雲端（timers 宣告在上面「跟雲端溝通」）
 // 自動存檔完成、而且沒有其他還在存的，就跳綠色「已存檔」通知
 function savedToast(){if(!busy())toast('已存檔 ✔')}
-function saveF(date,f,v){clearTimeout(timers[date+f]);delete timers[date+f];const p=call('saveField',date,f,v).then(savedToast).catch(()=>{});setStatus();return p}
+function saveF(date,f,v){clearTimeout(timers[date+f]);delete timers[date+f];const p=call('saveField',date,f,v,adminPin).then(savedToast).catch(()=>{});setStatus();return p}
 document.addEventListener('input',e=>{
   const f=e.target.dataset.f;if(!f||e.target.tagName==='SELECT')return;
+  if(dailyLocked()){renderDaily();return}
   const date=cur,v=e.target.value;day()[f]=v;renderStats();
   clearTimeout(timers[date+f]);
   timers[date+f]=setTimeout(()=>saveF(date,f,v),700);setStatus();
 });
 document.addEventListener('change',e=>{
+  if((e.target.dataset.f||e.target.dataset.c!==undefined)&&e.target.closest('#daily')&&dailyLocked()){renderDaily();return}
   if(e.target.tagName==='SELECT'&&e.target.dataset.f){const f=e.target.dataset.f;day()[f]=e.target.value;saveF(cur,f,e.target.value);return}
   const c=e.target.dataset.c;if(c===undefined)return;
   const d=day();d.checks=d.checks||{};d.checks[c]=e.target.checked;
-  call('saveField',cur,'checks',Object.keys(d.checks).filter(k=>d.checks[k])).then(savedToast).catch(()=>{});
+  call('saveField',cur,'checks',Object.keys(d.checks).filter(k=>d.checks[k]),adminPin).then(savedToast).catch(()=>{});
 });
 function flush(){const list=Object.keys(timers);
   // 立刻把還在等的欄位存掉（用畫面上現在的值）
