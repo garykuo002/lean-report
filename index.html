@@ -318,7 +318,7 @@ function renderReport(){
   const m=$('month').value;const {rows,tot}=reportData(m);
   const isNum=f=>!['filler','_rate'].includes(f);
   $('repTable').innerHTML='<thead><tr>'+COLS.map(c=>`<th>${c[0]}</th>`).join('')+'</tr></thead><tbody>'+
-    rows.map(r=>'<tr>'+`<td class="l"><a href="#" data-go="${r._date}">${r._date.slice(5)}（${wd(r._date)}）</a></td>`+
+    rows.map(r=>'<tr>'+`<td class="l" style="white-space:nowrap"><a href="#" data-go="${r._date}">${r._date.slice(5).replace('-','/')}（${wd(r._date)}）</a></td>`+
       COLS.slice(1).map(([,f])=>`<td${isNum(f)?'':' class="l"'}>${isNum(f)&&r[f]!==''?fmt(num(r[f])):esc(r[f])}</td>`).join('')+'</tr>').join('')+
     `<tr class="total"><td class="l">合計（${rows.length}天）</td>`+COLS.slice(1).map(([,f])=>`<td>${f in tot?fmt(tot[f]):''}</td>`).join('')+'</tr></tbody>';
   const g={};monthDays(m).forEach(k=>(db.days[k].costs||[]).forEach(c=>{g[c.item]=g[c.item]||{n:0,s:0};g[c.item].n++;g[c.item].s+=num(c.amt)}));
