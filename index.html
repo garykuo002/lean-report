@@ -431,7 +431,9 @@ function renderPL(r){
   // 表格：到「佔營收」那列為止，拿掉整欄都空白的欄
   let end=v.findIndex(row=>row[0]==='佔營收');end=end<0?v.length:end+1;
   const rows=v.slice(0,end);
-  const cols=rows[0].map((_,c)=>c).filter(c=>rows.slice(1).some(row=>row[c]!==''));
+  // 分類欄（食材、調味料…）和「其他」就算整欄空白也顯示
+  const cats=(db.settings.goods||[]).map(g=>(String(g).match(/^【(.+)】$/)||[])[1]).filter(Boolean).concat(['其他']);
+  const cols=rows[0].map((_,c)=>c).filter(c=>(rows[1]&&cats.includes(rows[1][c]))||rows.slice(1).some(row=>row[c]!==''));
   $('plWrap').innerHTML='<table>'+rows.map((row,i)=>{
     const cls=i<2?'h':(row[0]==='合計'||row[0]==='佔營收')?'t':'';
     return `<tr class="${cls}">`+cols.map(c=>`<td${c<2?' class="l"':''}>${esc(row[c])}</td>`).join('')+'</tr>'}).join('')+'</table>';
