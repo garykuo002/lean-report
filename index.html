@@ -71,6 +71,11 @@ tr.total td{font-weight:bold;background:#fff8e1}
 #status{font-size:18px;margin-left:4px}
 #pinBox{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:20}
 #daily.locked input,#daily.locked select,#daily.locked textarea{background:#f2f2f2;color:#555}
+.pchips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:6px}
+.pchip{font-size:22px;padding:12px 18px;border:2px solid #1f4e8c;border-radius:12px;background:#fff;color:#1f4e8c;cursor:pointer;font-family:inherit}
+.pchip.on{background:#1f4e8c;color:#fff}
+.pchip.on::before{content:'✔ '}
+.pchip:disabled{opacity:.6;cursor:default}
 </style>
 </head>
 <body>
@@ -96,8 +101,8 @@ tr.total td{font-weight:bold;background:#fff8e1}
   <div class="card"><h2>營收</h2><div class="grid" id="fRevenue"></div></div>
   <div class="card"><h2>人員</h2>
     <label>填表人<select data-f="filler" class="staffSel"></select></label>
-    <p class="hint">早班 08:00～</p><div class="grid" id="fEarly"></div>
-    <p class="hint">晚班 ～20:00</p><div class="grid" id="fLate"></div>
+    <p class="hint">早班 08:00～（點名字打勾，最多 4 位）</p><div class="pchips" id="fEarly"></div>
+    <p class="hint">晚班 ～20:00（點名字打勾，最多 4 位）</p><div class="pchips" id="fLate"></div>
   </div>
   <div class="card"><h2>剩餘食材與異常</h2><div class="grid">
     <label>中餐剩餘食材(g)（扣掉盤子）<input data-f="lunchLeft" inputmode="decimal"></label>
@@ -226,8 +231,20 @@ $('pinIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('pinOk').click()}
 const REV=[['revenue','今日營收'],['boxes','今日便當數'],['delivery','外送金額'],['deliveryN','外送單數'],
   ['uber','Ubereat'],['linepay','Linepay'],['courier','請外送員單數'],['promo','活動便當數']];
 $('fRevenue').innerHTML=REV.map(([k,t])=>`<label>${t}<input data-f="${k}" inputmode="decimal"></label>`).join('');
-$('fEarly').innerHTML=[0,1,2,3].map(i=>`<label>早班 ${i+1}<select data-f="early${i}" class="staffSel"></select></label>`).join('');
-$('fLate').innerHTML=[0,1,2,3].map(i=>`<label>晚班 ${i+1}<select data-f="late${i}" class="staffSel"></select></label>`).join('');
+// 早班／晚班：員工名字一次列出來，點一下打勾（存在 early0～3、late0～3，依打勾順序）
+function shiftNames(d,sh){return [0,1,2,3].map(i=>d[sh+i]||'').filter(Boolean)}
+function renderShift(sh){const d=day(),on=shiftNames(d,sh);
+  const names=db.settings.staff.concat(on.filter(n=>!db.settings.staff.includes(n)));
+  $(sh==='early'?'fEarly':'fLate').innerHTML=names.map(n=>`<button type="button" class="pchip ${on.includes(n)?'on':''}" data-sh="${sh}" data-n="${esc(n)}">${esc(n)}</button>`).join('')||'<span class="hint">（到 ⚙ 設定加員工名冊）</span>';
+}
+document.addEventListener('click',e=>{const b=e.target.closest('.pchip');if(!b)return;
+  if(dailyLocked()){renderDaily();return}
+  const sh=b.dataset.sh,n=b.dataset.n,d=day(),old=shiftNames(d,sh);
+  const now=old.includes(n)?old.filter(x=>x!==n):old.concat([n]);
+  if(now.length>4){toast('最多 4 位',true);return}
+  [0,1,2,3].forEach(i=>{const v=now[i]||'';if((d[sh+i]||'')!==v){d[sh+i]=v;saveF(cur,sh+i,v)}});
+  renderShift(sh);
+});
 
 function monthDays(prefix){return Object.keys(db.days).filter(k=>k.startsWith(prefix)).sort()}
 function costTotal(d){return (d.costs||[]).reduce((s,c)=>s+num(c.amt),0)}
@@ -239,6 +256,7 @@ function renderDaily(){
     const names=db.settings.staff.includes(v)||!v?db.settings.staff:db.settings.staff.concat([v]);
     el.innerHTML='<option value="">（請選擇）</option>'+names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')});
   document.querySelectorAll('[data-f]').forEach(el=>{if(document.activeElement!==el||el.tagName==='SELECT')el.value=d[el.dataset.f]??''});
+  renderShift('early');renderShift('late');
   $('fChecks').innerHTML=db.settings.checks.map(c=>`<label><input type="checkbox" data-c="${esc(c)}" ${d.checks&&d.checks[c]?'checked':''}>${esc(c)}</label>`).join('');
   applyLock();
   renderStats();
@@ -248,7 +266,8 @@ function dailyLocked(){return isPast()&&!adminPin}
 function applyLock(){const L=dailyLocked();
   $('daily').classList.toggle('locked',L);$('lockBar').style.display=L?'block':'none';
   document.querySelectorAll('#daily input,#daily select,#daily textarea').forEach(el=>{
-    if(el.type==='checkbox'||el.tagName==='SELECT')el.disabled=L;else el.readOnly=L})}
+    if(el.type==='checkbox'||el.tagName==='SELECT')el.disabled=L;else el.readOnly=L});
+  document.querySelectorAll('#daily .pchip').forEach(b=>b.disabled=L)}
 $('unlockBtn').onclick=()=>withAdmin(applyLock);
 function renderStats(){
   const d=day(),m=cur.slice(0,7);
