@@ -75,7 +75,6 @@ tr.total td{font-weight:bold;background:#fff8e1}
 .pchips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:6px}
 .pchip{font-size:22px;padding:12px 18px;border:2px solid #1f4e8c;border-radius:12px;background:#fff;color:#1f4e8c;cursor:pointer;font-family:inherit}
 .pchip.on{background:#1f4e8c;color:#fff}
-.pchip.on::before{content:'✔ '}
 .pchip:disabled{opacity:.6;cursor:default}
 </style>
 </head>
@@ -104,8 +103,8 @@ tr.total td{font-weight:bold;background:#fff8e1}
   <div class="card"><h2>營收</h2><div class="grid" id="fRevenue"></div></div>
   <div class="card"><h2>人員</h2>
     <label>填表人<select data-f="filler" class="staffSel"></select></label>
-    <p class="hint">早班 08:00～（點名字打勾，最多 4 位）</p><div class="pchips" id="fEarly"></div>
-    <p class="hint">晚班 ～20:00（點名字打勾，最多 4 位）</p><div class="pchips" id="fLate"></div>
+    <p class="hint">早班 08:00～（點名字選取，最多 4 位）</p><div class="pchips" id="fEarly"></div>
+    <p class="hint">晚班 ～20:00（點名字選取，最多 4 位）</p><div class="pchips" id="fLate"></div>
   </div>
   <div class="card"><h2>剩餘食材與異常</h2><div class="grid">
     <label>中餐剩餘食材(g)（扣掉盤子）<input data-f="lunchLeft" inputmode="decimal"></label>
