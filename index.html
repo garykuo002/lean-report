@@ -140,7 +140,7 @@ tr.total td{font-weight:bold;background:#fff8e1}
     <div class="scroll"><table><thead><tr><th>時間</th><th>品項</th><th>數量／備註</th><th>金額</th><th></th></tr></thead><tbody id="costRows"></tbody></table></div>
   </div>
   <div class="card"><h2>📄 上傳整月銷貨單</h2>
-    <p class="hint" style="margin-top:0">選廠商的銷貨單 Excel（.xlsx），會自動照「配送日期」把每個品項加成支出。需要進階密碼。同一張訂單重複上傳不會重複記帳。</p>
+    <p class="hint" style="margin-top:0">選廠商的銷貨單 Excel（.xlsx），會自動照「配送日期」把每個品項加成支出。同一張訂單重複上傳不會重複記帳。</p>
     <label class="btn" style="display:inline-block">選擇檔案<input type="file" id="slipFile" accept=".xlsx,.xls" style="display:none"></label>
     <div id="slipPrev"></div>
   </div>
@@ -495,10 +495,10 @@ function renderSlip(p){
     <div class="row"><button class="btn gray" id="slipCancel">取消</button><button class="btn green" id="slipGo">💾 全部記成支出</button></div>`;
   $('slipDef').onchange=()=>renderSlip(p);
   $('slipCancel').onclick=()=>{$('slipPrev').innerHTML='';$('slipFile').value=''};
-  $('slipGo').onclick=()=>withAdmin(()=>{const b=$('slipGo');b.disabled=true;b.textContent='上傳中…';
+  $('slipGo').onclick=()=>{const b=$('slipGo');b.disabled=true;b.textContent='上傳中…';
     call('importSlip',adminPin,slipRows.map(r=>({date:r.date,item:r.item,note:r.note,amt:r.amt,order:r.order})))
       .then(r=>{$('slipPrev').innerHTML=`<p>✅ 已新增 ${r.added} 筆支出（${r.orders} 張單）${r.skipped?'，'+r.skipped+' 張之前已上傳過、已跳過':''}</p>`;$('slipFile').value='';reload()})
-      .catch(()=>{b.disabled=false;b.textContent='💾 全部記成支出'})});
+      .catch(()=>{b.disabled=false;b.textContent='💾 全部記成支出'})};
 }
 $('slipFile').onchange=e=>{const f=e.target.files[0];if(!f)return;$('slipPrev').innerHTML='<p class="hint">讀取中…</p>';
   loadXLSX().then(()=>f.arrayBuffer()).then(buf=>{const wb=XLSX.read(buf,{type:'array'});let aoa=[];
