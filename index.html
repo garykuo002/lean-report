@@ -93,7 +93,6 @@ tr.total td{font-weight:bold;background:#fff8e1}
 <nav>
   <button data-tab="daily" class="on">今日填寫</button>
   <button data-tab="cost">支出</button>
-  <button data-tab="report">月報表</button>
 </nav>
 </div>
 <main>
@@ -152,16 +151,6 @@ tr.total td{font-weight:bold;background:#fff8e1}
   </div>
 </section>
 
-<!-- 月報表 -->
-<section id="report">
-  <div class="card"><div class="row">
-    <label>月份<input type="month" id="month"></label>
-    
-  </div></div>
-  <div class="card"><h2>每日總表</h2><div class="scroll"><table id="repTable"></table></div></div>
-  <div class="card"><h2>本月支出（依品項）</h2><div class="scroll"><table id="repGoods"></table></div></div>
-</section>
-
 <!-- 設定 -->
 <section id="settings">
   <div class="card"><h2>基本</h2>
@@ -184,6 +173,10 @@ tr.total td{font-weight:bold;background:#fff8e1}
     <button class="btn gray" id="plLock">🔒 離開進階</button>
   </div><p class="hint">黃色的固定支出（房租、人事費用…）請到 Google 試算表的損益分頁填寫。</p></div>
   <div class="card"><h2 id="plTitle">損益表</h2><div class="plSum" id="plSum"></div><div class="scroll" id="plWrap"></div></div>
+  <div id="repBox" style="display:none">
+    <div class="card"><h2>月報表：每日總表</h2><div class="scroll"><table id="repTable"></table></div></div>
+    <div class="card"><h2>本月支出（依品項）</h2><div class="scroll"><table id="repGoods"></table></div></div>
+  </div>
 </section>
 </main>
 <div id="toast"></div>
@@ -417,7 +410,7 @@ function reportData(m){
 }
 function wd(k){return '日一二三四五六'[new Date(k+'T00:00').getDay()]}
 function renderReport(){
-  const m=$('month').value;const {rows,tot}=reportData(m);
+  const m=$('plMonth').value||cur.slice(0,7);const {rows,tot}=reportData(m);
   const isNum=f=>!['filler','_rate'].includes(f);
   $('repTable').innerHTML='<thead><tr>'+COLS.map(c=>`<th>${c[0]}</th>`).join('')+'</tr></thead><tbody>'+
     rows.map(r=>'<tr>'+`<td class="l" style="white-space:nowrap"><a href="#" data-go="${r._date}">${r._date.slice(5).replace('-','/')}（${wd(r._date)}）</a></td>`+
@@ -429,7 +422,6 @@ function renderReport(){
     ks.map(k=>`<tr><td class="l">${esc(k)}</td><td>${g[k].n}</td><td>${fmt(g[k].s)}</td><td>${all?Math.round(g[k].s/all*100):0}%</td></tr>`).join('')+
     `<tr class="total"><td class="l">合計</td><td></td><td>${fmt(all)}</td><td></td></tr></tbody>`;
 }
-$('month').onchange=renderReport;
 $('repTable').onclick=e=>{const k=e.target.dataset.go;if(!k)return;e.preventDefault();setDate(k);showTab('daily')};
 
 // 設定
@@ -441,7 +433,7 @@ $('sSave').onclick=()=>{const s={target:num($('sTarget').value),goods:lines('sGo
 // 日期、分頁
 function setDate(k){flush();if(document.activeElement)document.activeElement.blur();cur=k;$('date').value=k;const d=new Date(k+'T00:00');
   $('roc').textContent=`民國 ${d.getFullYear()-1911} 年 ${d.getMonth()+1} 月 ${d.getDate()} 日（${wd(k)}）`;
-  $('month').value=k.slice(0,7);refresh()}
+  refresh()}
 function shift(n){const d=new Date(cur+'T00:00');d.setDate(d.getDate()+n);setDate(ymd(d))}
 $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);$('today').onclick=()=>setDate(ymd(new Date()));
 $('date').onchange=e=>e.target.value&&setDate(e.target.value);
@@ -450,7 +442,7 @@ function showTab(t){flush();document.querySelectorAll('nav button').forEach(b=>b
   if(!busy())reload()}
 // 進階：損益表（進階密碼只記在這次打開的畫面，關掉就要重輸）
 let adminPin='';
-$('advBtn').onclick=()=>{advAction=null;if(adminPin){showTab('pl');loadPL();return}$('advIn').value='';$('advBox').style.display='flex';setTimeout(()=>$('advIn').focus(),50)};
+$('advBtn').onclick=()=>{advAction=null;if(adminPin){if(!$('plMonth').value)$('plMonth').value=cur.slice(0,7);showTab('pl');loadPL();return}$('advIn').value='';$('advBox').style.display='flex';setTimeout(()=>$('advIn').focus(),50)};
 $('advCancel').onclick=()=>{advAction=null;$('advBox').style.display='none'};
 $('advIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('advOk').click()});
 $('advOk').onclick=()=>{
@@ -458,18 +450,19 @@ $('advOk').onclick=()=>{
   // 從「過去日期的支出」來的：記住密碼後直接做那個動作（密碼對不對由雲端檢查）
   if(advAction){const f=advAction;advAction=null;adminPin=p;$('advBox').style.display='none';f();return}
   if(!$('plMonth').value)$('plMonth').value=cur.slice(0,7);
-  const enter=r=>{adminPin=p;$('advBox').style.display='none';showTab('pl');renderPL(r)};
+  const enter=r=>{adminPin=p;$('advBox').style.display='none';showTab('pl');renderPL(r);showReport(true)};
   call('getPL',p,$('plMonth').value).then(enter)
     .catch(e=>{const m=String(e&&e.message);if(m==='NODATA')enter(null);else $('advIn').value=''});
 };
+function showReport(on){$('repBox').style.display=on?'block':'none';if(on)renderReport()}
 function loadPL(){
   if(!adminPin)return;
   $('plWrap').innerHTML='<p class="hint">讀取中…</p>';
-  call('getPL',adminPin,$('plMonth').value).then(renderPL)
-    .catch(e=>{const m=String(e&&e.message);if(m==='ADMIN'){adminPin='';showTab('daily')}else renderPL(null)});
+  call('getPL',adminPin,$('plMonth').value).then(r=>{renderPL(r);showReport(true)})
+    .catch(e=>{const m=String(e&&e.message);if(m==='ADMIN'){adminPin='';showReport(false);showTab('daily')}else{renderPL(null);if(m==='NODATA')showReport(true)}});
 }
 $('plMonth').onchange=loadPL;$('plLoad').onclick=loadPL;
-$('plLock').onclick=()=>{adminPin='';showTab('daily')};
+$('plLock').onclick=()=>{adminPin='';showReport(false);showTab('daily')};
 function renderPL(r){
   if(!r){$('plTitle').textContent='損益表';$('plSum').innerHTML='';$('plWrap').innerHTML='<p class="hint">這個月份還沒有資料。</p>';return}
   $('plTitle').textContent=r.name;
