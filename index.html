@@ -240,8 +240,8 @@ $('pinIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('pinOk').click()}
 
 const REV=[['revenue','今日營收'],['boxes','今日便當數'],['delivery','外送金額'],['deliveryN','外送單數'],
   ['uber','Ubereat'],['linepay','Linepay'],['courier','請外送員單數'],['promo','活動便當數']];
-// 當日現金排在今日營收正下方（兩格都佔一整列）
-$('fRevenue').innerHTML=[REV[0],['cash','當日現金（今天收到的現金）']].concat(REV.slice(1))
+// 順序：今日營收 → Linepay → Ubereat → 當日現金，其他接在後面
+$('fRevenue').innerHTML=[REV[0],REV[5],REV[4],['cash','當日現金（扣掉支出後，實際點到的現金）']].concat(REV.filter((x,i)=>![0,4,5].includes(i)))
   .map(([k,t])=>`<label${k==='revenue'||k==='cash'?' class="wide"':''}>${t}<input data-f="${k}" inputmode="decimal"></label>`+(k==='cash'?'<div class="stat" id="cashDue"></div>':'')).join('');
 // 早班／晚班：員工名字一次列出來，點一下打勾（存在 early0～3、late0～3，依打勾順序）
 function shiftNames(d,sh){return [0,1,2,3].map(i=>d[sh+i]||'').filter(Boolean)}
@@ -281,16 +281,20 @@ function applyLock(){const L=dailyLocked();
     if(el.type==='checkbox'||el.tagName==='SELECT')el.disabled=L;else el.readOnly=L});
   document.querySelectorAll('#daily .pchip').forEach(b=>b.disabled=L)}
 $('unlockBtn').onclick=()=>withAdmin(()=>{applyLock();renderDue()});
-// ===== 現金結算：當日現金 − 當天全部支出 ＋ 不明 =====
+// ===== 現金結算：今天應有現金（已扣支出）＋ 不明；舊日期＝當日現金 − 支出 ＋ 不明 =====
 // 不明可以打 +50、-50（全形的＋－也可以）
 const signed=v=>num(String(v??'').replace(/＋/g,'+').replace(/[－−–—]/g,'-').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/\s/g,''));
-// ===== 今天應有現金：今日營收 − Linepay − Ubereat，跟實際填的當日現金比對 =====
-function dueCash(d){return num(d.revenue)-num(d.linepay)-num(d.uber)}
+// ===== 今天應有現金：今日營收 − Linepay − Ubereat − 今天支出，跟實際點到的當日現金比對 =====
+// 2026-12-29 以前「當日現金」填的是還沒扣支出的金額，舊日期照舊算法顯示
+const newCash=()=>cur>='2026-12-29';
+// 上傳的整月銷貨單是月結，不是從收銀機拿現金付的，不扣
+function cashCost(d){return (d.costs||[]).filter(c=>c.time!=='銷貨單').reduce((s,c)=>s+num(c.amt),0)}
+function dueCash(d){return num(d.revenue)-num(d.linepay)-num(d.uber)-(newCash()?cashCost(d):0)}
 function renderDue(){
   const d=day(),el=$('cashDue');
-  if(String(d.revenue??'')===''){el.innerHTML='<span>今天應有現金：填了今日營收、Linepay、Ubereat 就會自動算</span>';return}
+  if(String(d.revenue??'')===''){el.innerHTML='<span>今天應有現金：填了今日營收、Linepay、Ubereat 就會自動算（會扣掉今天支出）</span>';return}
   const due=dueCash(d),has=String(d.cash??'')!=='',diff=num(d.cash)-due;
-  el.innerHTML=`<span>今天應有現金（營收 ${fmt(num(d.revenue))} − Linepay ${fmt(num(d.linepay))} − Ubereat ${fmt(num(d.uber))}）</span><b>${fmt(due)}</b>`
+  el.innerHTML=`<span>今天應有現金（營收 ${fmt(num(d.revenue))} − Linepay ${fmt(num(d.linepay))} − Ubereat ${fmt(num(d.uber))}${newCash()?' − 支出 '+fmt(cashCost(d)):''}）</span><b>${fmt(due)}</b>`
     +(has?(diff===0?'<span class="ok">✔ 跟當日現金一樣</span>':`<span class="bad">當日現金${diff>0?'多':'少'} ${fmt(Math.abs(diff))}</span>`)
       :dailyLocked()?'':'<button type="button" class="btn small" id="dueFill">填入當日現金</button>');
 }
@@ -300,7 +304,9 @@ function renderCash(){
   renderDue();
   const d=day(),cost=costTotal(d),un=signed(d.unknown),has=String(d.cash??'')!=='';
   const bad=String(d.unknown??'').trim()!==''&&!/^[+\-＋－−]?\s*[\d０-９,.]+$/.test(String(d.unknown).trim());
-  $('cashCalc').innerHTML=`<span>當日現金 ${has?fmt(num(d.cash)):'（還沒填）'} − 今天支出 ${fmt(cost)} ＋ 不明 ${un>0?'+':''}${fmt(un)}</span><b>${has?fmt(num(d.cash)-cost+un):'—'}</b>`
+  const hasRev=String(d.revenue??'')!=='',due=dueCash(d);
+  $('cashCalc').innerHTML=(newCash()?`<span>今天應有現金 ${hasRev?fmt(due):'（還沒填營收）'}（已扣支出）＋ 不明 ${un>0?'+':''}${fmt(un)}</span><b>${hasRev?fmt(due+un):'—'}</b>`
+    :`<span>當日現金 ${has?fmt(num(d.cash)):'（還沒填）'} − 今天支出 ${fmt(cost)} ＋ 不明 ${un>0?'+':''}${fmt(un)}</span><b>${has?fmt(num(d.cash)-cost+un):'—'}</b>`)
     +(bad?'<span style="color:#c0392b">⚠ 「不明」請只填數字，例如 +50 或 -50</span>':'');
   renderCoin();
 }
